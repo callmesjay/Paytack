@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PayTrack — บันทึกรายการชำระ</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root {
+    --ink: #1a1a2e;
+    --ink-soft: #2d2d4e;
+    --paper: #f4f1eb;
+    --paper-warm: #ede8de;
+    --accent: #c84b31;
+    --accent-light: #e8705a;
+    --gold: #d4a843;
+    --gold-light: #f0c96a;
+    --green: #2d7a4f;
+    --green-light: #4caf7a;
+    --border: rgba(26,26,46,0.12);
+    --shadow: 0 4px 24px rgba(26,26,46,0.10);
+    --shadow-lg: 0 12px 48px rgba(26,26,46,0.18);
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'Sarabun', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 10% 20%, rgba(212,168,67,0.06) 0%, transparent 50%),
+      radial-gradient(circle at 90% 80%, rgba(200,75,49,0.06) 0%, transparent 50%);
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    background: var(--ink);
+    color: #fff;
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 68px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 20px rgba(26,26,46,0.25);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo-icon {
+    width: 38px; height: 38px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .logo-text {
+    font-family: 'Kanit', sans-serif;
+    font-weight: 600;
+    font-size: 1.25rem;
+    letter-spacing: 0.5px;
+  }
+  .logo-sub { font-size: 0.72rem; color: rgba(255,255,255,0.5); font-weight: 300; }
+
+  nav {
+    display: flex;
+    gap: 4px;
+  }
+  .nav-btn {
+    padding: 8px 18px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: rgba(255,255,255,0.65);
+    font-family: 'Sarabun', sans-serif;
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: 500;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .nav-btn.active { background: var(--accent); color: #fff; }
+
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+  .btn-export {
+    padding: 9px 18px;
+    background: var(--gold);
+    color: var(--ink);
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: 'Sarabun', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .btn-export:hover { background: var(--gold-light); transform: translateY(-1px); }
+
+  /* ─── MAIN LAYOUT ─── */
+  .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ─── STATS BAR ─── */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .stat-card.pending::before { background: var(--accent); }
+  .stat-card.total::before { background: var(--ink); }
+  .stat-card.paid::before { background: var(--green); }
+  .stat-card.overdue::before { background: var(--gold); }
+  .stat-label { font-size: 0.78rem; color: #888; font-weight: 500; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+  .stat-value { font-family: 'Kanit', sans-serif; font-size: 1.7rem; font-weight: 600; }
+  .stat-card.pending .stat-value { color: var(--accent); }
+  .stat-card.paid .stat-value { color: var(--green); }
+  .stat-card.overdue .stat-value { color: var(--gold); }
+
+  /* ─── ADD FORM ─── */
+  .add-form-wrap {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 28px 32px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+  .section-title {
+    font-family: 'Kanit', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title .tag {
+    width: 6px; height: 20px;
+    background: var(--accent);
+    border-radius: 3px;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr 1.5fr 1.5fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .form-row { display: flex; gap: 16px; margin-bottom: 16px; }
+  .form-col { flex: 1; }
+
+  label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #555;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  input, textarea, select {
+    width: 100%;
+    padding: 11px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-family: 'Sarabun', sans-serif;
+    font-size: 0.95rem;
+    background: var(--paper);
+    color: var(--ink);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(200,75,49,0.1);
+    background: #fff;
+  }
+  textarea { resize: vertical; min-height: 80px; }
+
+  .file-upload-area {
+    border: 2px dashed rgba(200,75,49,0.3);
+    border-radius: var(--radius-sm);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: rgba(200,75,49,0.02);
+  }
+  .file-upload-area:hover { border-color: var(--accent); background: rgba(200,75,49,0.05); }
+  .file-upload-area input { display: none; }
+  .file-upload-area .upload-icon { font-size: 1.8rem; margin-bottom: 6px; }
+  .file-upload-area p { font-size: 0.85rem; color: #888; }
+  .file-preview { margin-top: 10px; }
+  .file-preview img { max-height: 80px; border-radius: 6px; border: 1px solid var(--border); }
+
+  .form-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+  }
+  .btn {
+    padding: 11px 26px;
+    border-radius: var(--radius-sm);
+    font-family: 'Sarabun', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-light); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(200,75,49,0.3); }
+  .btn-secondary {
+    background: var(--paper-warm);
+    color: var(--ink);
+    border: 1.5px solid var(--border);
+  }
+  .btn-secondary:hover { background: #e8e3d9; }
+
+  /* ─── FILTER BAR ─── */
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .search-wrap {
+    flex: 1;
+    min-width: 200px;
+    position: relative;
+  }
+  .search-wrap input { padding-left: 36px; }
+  .search-icon {
+    position: absolute;
+    left: 12px; top: 50%;
+    transform: translateY(-50%);
+    color: #aaa;
+    font-size: 0.9rem;
+  }
+  .filter-chip {
+    padding: 7px 16px;
+    border-radius: 20px;
+    border: 1.5px solid var(--border);
+    background: #fff;
+    font-family: 'Sarabun', sans-serif;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.18s;
+    font-weight: 500;
+  }
+  .filter-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ─── TABLE ─── */
+  .table-wrap {
+    background: #fff;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: var(--ink); }
+  thead th {
+    padding: 14px 16px;
+    text-align: left;
+    font-family: 'Kanit', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: rgba(255,255,255,0.8);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(200,75,49,0.03); }
+  tbody td { padding: 13px 16px; font-size: 0.93rem; vertical-align: middle; }
+
+  .item-name { font-weight: 600; color: var(--ink); }
+  .item-note { font-size: 0.82rem; color: #888; margin-top: 2px; }
+  .price-badge {
+    font-family: 'Kanit', sans-serif;
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--ink);
+  }
+  .due-date { font-size: 0.88rem; }
+  .due-date.overdue { color: var(--accent); font-weight: 600; }
+  .due-date.soon { color: var(--gold); font-weight: 600; }
+  .due-date.ok { color: var(--green); }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .status-pending { background: rgba(200,75,49,0.1); color: var(--accent); }
+  .status-paid { background: rgba(45,122,79,0.1); color: var(--green); }
+  .status-cleared { background: rgba(100,100,120,0.1); color: #666; }
+
+  .thumb-img {
+    width: 38px; height: 38px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .no-img { color: #ccc; font-size: 0.78rem; }
+
+  .action-btns { display: flex; gap: 6px; }
+  .action-btn {
+    width: 32px; height: 32px;
+    border-radius: 7px;
+    border: none;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.85rem;
+    transition: all 0.18s;
+  }
+  .btn-check { background: rgba(45,122,79,0.1); color: var(--green); }
+  .btn-check:hover { background: var(--green); color: #fff; }
+  .btn-delete { background: rgba(200,75,49,0.1); color: var(--accent); }
+  .btn-delete:hover { background: var(--accent); color: #fff; }
+  .btn-view { background: rgba(212,168,67,0.1); color: var(--gold); }
+  .btn-view:hover { background: var(--gold); color: #fff; }
+
+  /* ─── EMPTY STATE ─── */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #aaa;
+  }
+  .empty-state .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state p { font-size: 0.95rem; }
+
+  /* ─── TABS / PAGES ─── */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ─── HISTORY PAGE ─── */
+  .history-item {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 18px 22px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+  .history-item:hover { opacity: 1; }
+  .history-check {
+    width: 40px; height: 40px;
+    background: rgba(45,122,79,0.1);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+  }
+  .history-info { flex: 1; }
+  .history-name { font-weight: 600; }
+  .history-meta { font-size: 0.82rem; color: #888; margin-top: 3px; }
+  .history-price {
+    font-family: 'Kanit', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--green);
+  }
+  .history-date { font-size: 0.8rem; color: #aaa; text-align: right; }
+  .history-cleared-badge {
+    background: rgba(45,122,79,0.08);
+    color: var(--green);
+    border: 1px solid rgba(45,122,79,0.2);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  /* ─── MODAL ─── */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(26,26,46,0.55);
+    backdrop-filter: blur(4px);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 32px;
+    max-width: 480px;
+    width: 90%;
+    box-shadow: var(--shadow-lg);
+    animation: modalIn 0.25s cubic-bezier(.34,1.4,.64,1);
+  }
+  @keyframes modalIn {
+    from { transform: scale(0.92) translateY(20px); opacity: 0; }
+    to { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .modal-title {
+    font-family: 'Kanit', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+  .modal-img { width: 100%; border-radius: 10px; margin-bottom: 16px; border: 1px solid var(--border); }
+  .modal-detail { font-size: 0.95rem; margin-bottom: 10px; }
+  .modal-detail strong { color: var(--ink); }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+  /* ─── TOAST ─── */
+  .toast {
+    position: fixed;
+    bottom: 28px; right: 28px;
+    background: var(--ink);
+    color: #fff;
+    padding: 14px 22px;
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    box-shadow: var(--shadow-lg);
+    z-index: 300;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    animation: slideIn 0.3s ease;
+  }
+  .toast.show { display: flex; }
+  .toast.success { border-left: 4px solid var(--green); }
+  .toast.error { border-left: 4px solid var(--accent); }
+  @keyframes slideIn {
+    from { transform: translateX(40px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  /* ─── LOADING ─── */
+  .spinner {
+    display: inline-block;
+    width: 18px; height: 18px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── CONFIG PANEL ─── */
+  .config-panel {
+    background: rgba(200,75,49,0.04);
+    border: 1.5px dashed rgba(200,75,49,0.25);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 24px;
+  }
+  .config-label { font-size: 0.8rem; color: #888; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .config-input-wrap { display: flex; gap: 10px; }
+  .config-input-wrap input { flex: 1; }
+
+  @media (max-width: 768px) {
+    header { padding: 0 16px; }
+    .logo-sub { display: none; }
+    .container { padding: 20px 14px; }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    nav { gap: 2px; }
+    .nav-btn { padding: 7px 12px; font-size: 0.82rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📋</div>
+    <div>
+      <div class="logo-text">PayTrack</div>
+      <div class="logo-sub">ระบบบันทึกรายการชำระ</div>
+    </div>
+  </div>
+  <nav>
+    <button class="nav-btn active" onclick="showPage('list')">📝 รายการ</button>
+    <button class="nav-btn" onclick="showPage('history')">🕒 ประวัติ</button>
+  </nav>
+  <div class="header-actions">
+    <button class="btn-export" onclick="exportPDF()">📄 ส่งออก PDF</button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="container">
+
+  <!-- CONFIG PANEL -->
+  <div class="config-panel" id="configPanel">
+    <div class="config-label">⚙️ ตั้งค่า Google Apps Script URL (ครั้งแรกครั้งเดียว)</div>
+    <div class="config-input-wrap">
+      <input type="text" id="gasUrl" placeholder="วาง Web App URL จาก Google Apps Script ที่นี่..." />
+      <button class="btn btn-primary" onclick="saveConfig()">บันทึก</button>
+    </div>
+    <p style="font-size:0.78rem;color:#aaa;margin-top:8px;">💡 Deploy GAS เป็น Web App แล้ว Copy URL มาวางตรงนี้</p>
+  </div>
+
+  <!-- PAGE: LIST -->
+  <div class="page active" id="page-list">
+
+    <!-- STATS -->
+    <div class="stats-bar">
+      <div class="stat-card pending">
+        <div class="stat-label">รายการที่รอชำระ</div>
+        <div class="stat-value" id="statPending">0</div>
+      </div>
+      <div class="stat-card total">
+        <div class="stat-label">ยอดรวมที่รอชำระ</div>
+        <div class="stat-value" id="statTotal">฿0</div>
+      </div>
+      <div class="stat-card paid">
+        <div class="stat-label">จ่ายแล้วทั้งหมด</div>
+        <div class="stat-value" id="statPaid">฿0</div>
+      </div>
+      <div class="stat-card overdue">
+        <div class="stat-label">เกินกำหนดชำระ</div>
+        <div class="stat-value" id="statOverdue">0</div>
+      </div>
+    </div>
+
+    <!-- ADD FORM -->
+    <div class="add-form-wrap">
+      <div class="section-title"><span class="tag"></span> เพิ่มรายการใหม่</div>
+      <div class="form-grid">
+        <div>
+          <label>รายการ *</label>
+          <input type="text" id="fItem" placeholder="ชื่อรายการที่ต้องชำระ..." />
+        </div>
+        <div>
+          <label>ราคา (บาท) *</label>
+          <input type="number" id="fPrice" placeholder="0.00" min="0" step="0.01" />
+        </div>
+        <div>
+          <label>กำหนดชำระ *</label>
+          <input type="date" id="fDue" />
+        </div>
+        <div>
+          <label>รูปภาพอ้างอิง (ถ้ามี)</label>
+          <div class="file-upload-area" onclick="document.getElementById('fImage').click()">
+            <div class="upload-icon">🖼️</div>
+            <p>คลิกเพื่ออัปโหลดรูปภาพ</p>
+            <input type="file" id="fImage" accept="image/*" onchange="previewImage(this)" />
+          </div>
+          <div class="file-preview" id="imagePreview"></div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-col">
+          <label>หมายเหตุ</label>
+          <textarea id="fNote" placeholder="หมายเหตุเพิ่มเติม..."></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-secondary" onclick="clearForm()">🗑️ ล้างฟอร์ม</button>
+        <button class="btn btn-primary" id="submitBtn" onclick="addItem()">➕ เพิ่มรายการ</button>
+      </div>
+    </div>
+
+    <!-- FILTER -->
+    <div class="filter-bar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" placeholder="ค้นหารายการ..." onkeyup="filterItems()" id="searchInput" />
+      </div>
+      <button class="filter-chip active" onclick="setFilter('all', this)">ทั้งหมด</button>
+      <button class="filter-chip" onclick="setFilter('overdue', this)">เกินกำหนด</button>
+      <button class="filter-chip" onclick="setFilter('soon', this)">ใกล้ครบกำหนด</button>
+      <button class="filter-chip" onclick="setFilter('ok', this)">ยังไม่ถึงกำหนด</button>
+    </div>
+
+    <!-- TABLE -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30px">#</th>
+            <th>รายการ</th>
+            <th>ราคา</th>
+            <th>กำหนดชำระ</th>
+            <th>สถานะ</th>
+            <th>รูปภาพ</th>
+            <th>การดำเนินการ</th>
+          </tr>
+        </thead>
+        <tbody id="itemsTable">
+          <tr>
+            <td colspan="7">
+              <div class="empty-state">
+                <div class="empty-icon">📭</div>
+                <p>ยังไม่มีรายการ กรุณาเพิ่มรายการด้านบน</p>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PAGE: HISTORY -->
+  <div class="page" id="page-history">
+    <div class="section-title" style="margin-bottom:20px"><span class="tag"></span> ประวัติรายการที่เคลียร์แล้ว</div>
+    <div id="historyList">
+      <div class="empty-state">
+        <div class="empty-icon">🗂️</div>
+        <p>ยังไม่มีประวัติการชำระ</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL: VIEW DETAIL -->
+<div class="modal-overlay" id="viewModal">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle">รายละเอียด</div>
+    <img id="modalImg" class="modal-img" src="" alt="" style="display:none" />
+    <div id="modalBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">ปิด</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CONFIRM CLEAR -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <div class="modal-title">✅ ยืนยันการเคลียร์รายการ</div>
+    <p style="color:#666;margin-bottom:6px">คุณต้องการทำเครื่องหมายว่าชำระแล้วสำหรับรายการ</p>
+    <p style="font-weight:600;font-size:1.05rem;margin-bottom:16px" id="confirmItemName">—</p>
+    <p style="font-size:0.88rem;color:#999">รายการนี้จะถูกย้ายไปยังประวัติ</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('confirm')">ยกเลิก</button>
+      <button class="btn btn-primary" id="confirmBtn" onclick="confirmClear()">✅ ยืนยัน</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span id="toastIcon">✅</span>
+  <span id="toastMsg">สำเร็จ</span>
+</div>
+
+<script>
+// ─── STATE ───
+let items = JSON.parse(localStorage.getItem('paytrack_items') || '[]');
+let history = JSON.parse(localStorage.getItem('paytrack_history') || '[]');
+let currentFilter = 'all';
+let clearTargetId = null;
+let GAS_URL = localStorage.getItem('paytrack_gas_url') || '';
+
+// ─── INIT ───
+window.onload = () => {
+  if (GAS_URL) {
+    document.getElementById('gasUrl').value = GAS_URL;
+    document.getElementById('configPanel').style.opacity = '0.6';
+  }
+  renderAll();
+};
+
+function saveConfig() {
+  GAS_URL = document.getElementById('gasUrl').value.trim();
+  localStorage.setItem('paytrack_gas_url', GAS_URL);
+  document.getElementById('configPanel').style.opacity = '0.6';
+  showToast('บันทึก URL เรียบร้อยแล้ว', 'success');
+}
+
+// ─── PAGE NAV ───
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  if (page === 'history') renderHistory();
+}
+
+// ─── FORM ───
+function clearForm() {
+  ['fItem','fPrice','fDue','fNote'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('fImage').value = '';
+  document.getElementById('imagePreview').innerHTML = '';
+}
+
+function previewImage(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('imagePreview').innerHTML = `<img src="${e.target.result}" style="max-height:70px;border-radius:6px;margin-top:8px;border:1px solid #ddd">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ─── ADD ITEM ───
+async function addItem() {
+  const item = document.getElementById('fItem').value.trim();
+  const price = parseFloat(document.getElementById('fPrice').value);
+  const due = document.getElementById('fDue').value;
+  const note = document.getElementById('fNote').value.trim();
+  const imgFile = document.getElementById('fImage').files[0];
+
+  if (!item) { showToast('กรุณากรอกชื่อรายการ', 'error'); return; }
+  if (isNaN(price) || price < 0) { showToast('กรุณากรอกราคาที่ถูกต้อง', 'error'); return; }
+  if (!due) { showToast('กรุณาเลือกกำหนดชำระ', 'error'); return; }
+
+  const btn = document.getElementById('submitBtn');
+  btn.innerHTML = '<span class="spinner"></span> กำลังบันทึก...';
+  btn.disabled = true;
+
+  let imageData = '';
+  if (imgFile) {
+    imageData = await toBase64(imgFile);
+  }
+
+  const newItem = {
+    id: Date.now().toString(),
+    item, price, due, note,
+    image: imageData,
+    createdAt: new Date().toISOString(),
+    status: 'pending'
+  };
+
+  items.push(newItem);
+  saveItems();
+
+  // Send to GAS
+  if (GAS_URL) {
+    try {
+      await sendToGAS({ action: 'add', data: { ...newItem, image: imageData ? '[IMAGE]' : '' } });
+    } catch(e) { console.warn('GAS sync failed:', e); }
+  }
+
+  renderAll();
+  clearForm();
+  btn.innerHTML = '➕ เพิ่มรายการ';
+  btn.disabled = false;
+  showToast('เพิ่มรายการเรียบร้อยแล้ว!', 'success');
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+// ─── SEND TO GAS ───
+async function sendToGAS(payload) {
+  if (!GAS_URL) return;
+  const resp = await fetch(GAS_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return resp;
+}
+
+// ─── RENDER ───
+function renderAll() {
+  updateStats();
+  renderTable();
+}
+
+function updateStats() {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const pending = items.filter(i => i.status === 'pending');
+  const overdue = pending.filter(i => new Date(i.due) < today);
+  const totalAmt = pending.reduce((s,i) => s + i.price, 0);
+  const paidAmt = history.reduce((s,i) => s + i.price, 0);
+
+  document.getElementById('statPending').textContent = pending.length;
+  document.getElementById('statTotal').textContent = '฿' + totalAmt.toLocaleString('th-TH', {minimumFractionDigits:2});
+  document.getElementById('statPaid').textContent = '฿' + paidAmt.toLocaleString('th-TH', {minimumFractionDigits:2});
+  document.getElementById('statOverdue').textContent = overdue.length;
+}
+
+function getDueStatus(dueStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const due = new Date(dueStr);
+  const diff = Math.ceil((due - today) / 86400000);
+  if (diff < 0) return { cls: 'overdue', label: `เกิน ${Math.abs(diff)} วัน`, filter: 'overdue' };
+  if (diff <= 7) return { cls: 'soon', label: `อีก ${diff} วัน`, filter: 'soon' };
+  return { cls: 'ok', label: formatDate(dueStr), filter: 'ok' };
+}
+
+function formatDate(d) {
+  return new Date(d).toLocaleDateString('th-TH', { year:'numeric', month:'short', day:'numeric' });
+}
+
+function renderTable() {
+  const tbody = document.getElementById('itemsTable');
+  const search = (document.getElementById('searchInput').value || '').toLowerCase();
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  let filtered = items.filter(i => i.status === 'pending');
+  if (search) filtered = filtered.filter(i => i.item.toLowerCase().includes(search) || i.note.toLowerCase().includes(search));
+  if (currentFilter !== 'all') filtered = filtered.filter(i => getDueStatus(i.due).filter === currentFilter);
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📭</div><p>ไม่มีรายการ</p></div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((item, idx) => {
+    const ds = getDueStatus(item.due);
+    return `
+    <tr>
+      <td style="color:#aaa;font-size:0.82rem">${idx+1}</td>
+      <td>
+        <div class="item-name">${escHtml(item.item)}</div>
+        ${item.note ? `<div class="item-note">${escHtml(item.note)}</div>` : ''}
+      </td>
+      <td><span class="price-badge">฿${item.price.toLocaleString('th-TH', {minimumFractionDigits:2})}</span></td>
+      <td><span class="due-date ${ds.cls}">${ds.label}</span></td>
+      <td><span class="status-badge status-pending">⏳ รอชำระ</span></td>
+      <td>
+        ${item.image ? `<img src="${item.image}" class="thumb-img" onclick="viewItem('${item.id}')" title="ดูรูปภาพ">` : '<span class="no-img">—</span>'}
+      </td>
+      <td>
+        <div class="action-btns">
+          <button class="action-btn btn-view" onclick="viewItem('${item.id}')" title="ดูรายละเอียด">👁️</button>
+          <button class="action-btn btn-check" onclick="openConfirm('${item.id}')" title="เคลียร์/ชำระแล้ว">✅</button>
+          <button class="action-btn btn-delete" onclick="deleteItem('${item.id}')" title="ลบรายการ">🗑️</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (history.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">🗂️</div><p>ยังไม่มีประวัติการชำระ</p></div>`;
+    return;
+  }
+  const sorted = [...history].sort((a,b) => new Date(b.clearedAt) - new Date(a.clearedAt));
+  el.innerHTML = sorted.map(h => `
+    <div class="history-item">
+      <div class="history-check">✅</div>
+      <div class="history-info">
+        <div class="history-name">${escHtml(h.item)}</div>
+        <div class="history-meta">
+          กำหนดชำระ: ${formatDate(h.due)}
+          ${h.note ? ` · ${escHtml(h.note)}` : ''}
+        </div>
+      </div>
+      <div>
+        <div class="history-price">฿${h.price.toLocaleString('th-TH',{minimumFractionDigits:2})}</div>
+        <div class="history-date">เคลียร์เมื่อ ${formatDate(h.clearedAt)}</div>
+      </div>
+      <span class="history-cleared-badge">ชำระแล้ว</span>
+    </div>
+  `).join('');
+}
+
+// ─── FILTER ───
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderTable();
+}
+
+function filterItems() { renderTable(); }
+
+// ─── VIEW DETAIL ───
+function viewItem(id) {
+  const item = items.find(i => i.id === id) || history.find(i => i.id === id);
+  if (!item) return;
+  document.getElementById('modalTitle').textContent = item.item;
+  const img = document.getElementById('modalImg');
+  if (item.image) { img.src = item.image; img.style.display = 'block'; }
+  else img.style.display = 'none';
+  document.getElementById('modalBody').innerHTML = `
+    <div class="modal-detail"><strong>ราคา:</strong> ฿${item.price.toLocaleString('th-TH',{minimumFractionDigits:2})}</div>
+    <div class="modal-detail"><strong>กำหนดชำระ:</strong> ${formatDate(item.due)}</div>
+    <div class="modal-detail"><strong>หมายเหตุ:</strong> ${item.note || '—'}</div>
+    <div class="modal-detail"><strong>เพิ่มเมื่อ:</strong> ${formatDate(item.createdAt)}</div>
+    ${item.clearedAt ? `<div class="modal-detail"><strong>เคลียร์เมื่อ:</strong> ${formatDate(item.clearedAt)}</div>` : ''}
+  `;
+  document.getElementById('viewModal').classList.add('open');
+}
+
+function closeModal(type) {
+  if (!type || type === 'view') document.getElementById('viewModal').classList.remove('open');
+  if (type === 'confirm') document.getElementById('confirmModal').classList.remove('open');
+  if (!type) { document.getElementById('viewModal').classList.remove('open'); document.getElementById('confirmModal').classList.remove('open'); }
+}
+
+// ─── CLEAR (MARK PAID) ───
+function openConfirm(id) {
+  clearTargetId = id;
+  const item = items.find(i => i.id === id);
+  document.getElementById('confirmItemName').textContent = item.item;
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+async function confirmClear() {
+  if (!clearTargetId) return;
+  const idx = items.findIndex(i => i.id === clearTargetId);
+  if (idx === -1) return;
+
+  const item = { ...items[idx], status: 'cleared', clearedAt: new Date().toISOString() };
+  history.push(item);
+  items.splice(idx, 1);
+  saveItems();
+
+  document.getElementById('confirmModal').classList.remove('open');
+  renderAll();
+  showToast(`เคลียร์รายการ "${item.item}" เรียบร้อย!`, 'success');
+
+  // Sync to GAS
+  if (GAS_URL) {
+    try { await sendToGAS({ action: 'clear', data: { id: item.id, clearedAt: item.clearedAt } }); }
+    catch(e) {}
+  }
+  clearTargetId = null;
+}
+
+// ─── DELETE ───
+async function deleteItem(id) {
+  if (!confirm('ยืนยันการลบรายการนี้?')) return;
+  items = items.filter(i => i.id !== id);
+  saveItems();
+  renderAll();
+  showToast('ลบรายการเรียบร้อย', 'success');
+  if (GAS_URL) {
+    try { await sendToGAS({ action: 'delete', data: { id } }); } catch(e) {}
+  }
+}
+
+// ─── SAVE ───
+function saveItems() {
+  localStorage.setItem('paytrack_items', JSON.stringify(items));
+  localStorage.setItem('paytrack_history', JSON.stringify(history));
+}
+
+// ─── EXPORT PDF ───
+function exportPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  // Add Thai-friendly font fallback
+  doc.setFont('helvetica');
+
+  // Header
+  doc.setFillColor(26,26,46);
+  doc.rect(0,0,210,30,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(18);
+  doc.text('PayTrack - Payment Records', 14, 15);
+  doc.setFontSize(9);
+  doc.text('Exported: ' + new Date().toLocaleDateString('en-GB'), 14, 23);
+
+  // Pending Items Table
+  doc.setTextColor(26,26,46);
+  doc.setFontSize(12);
+  doc.text('Pending Items', 14, 42);
+
+  const pendingRows = items.filter(i => i.status==='pending').map((item,idx) => [
+    idx+1,
+    item.item,
+    '฿' + item.price.toLocaleString('th-TH',{minimumFractionDigits:2}),
+    formatDateShort(item.due),
+    item.note || '-',
+    getDueStatusText(item.due)
+  ]);
+
+  doc.autoTable({
+    startY: 46,
+    head: [['#', 'Item', 'Price', 'Due Date', 'Note', 'Status']],
+    body: pendingRows.length ? pendingRows : [['', 'No pending items', '', '', '', '']],
+    headStyles: { fillColor: [200,75,49], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+    bodyStyles: { fontSize: 8.5 },
+    alternateRowStyles: { fillColor: [248,245,240] },
+    margin: { left: 14, right: 14 },
+  });
+
+  // History Table
+  const afterPending = doc.lastAutoTable.finalY + 12;
+  doc.text('Payment History (Cleared)', 14, afterPending);
+
+  const histRows = history.map((item, idx) => [
+    idx+1,
+    item.item,
+    '฿' + item.price.toLocaleString('th-TH',{minimumFractionDigits:2}),
+    formatDateShort(item.due),
+    item.note || '-',
+    formatDateShort(item.clearedAt)
+  ]);
+
+  doc.autoTable({
+    startY: afterPending + 4,
+    head: [['#', 'Item', 'Price', 'Due Date', 'Note', 'Cleared On']],
+    body: histRows.length ? histRows : [['', 'No history', '', '', '', '']],
+    headStyles: { fillColor: [45,122,79], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+    bodyStyles: { fontSize: 8.5 },
+    alternateRowStyles: { fillColor: [245,250,247] },
+    margin: { left: 14, right: 14 },
+  });
+
+  // Summary
+  const afterHistory = doc.lastAutoTable.finalY + 12;
+  const totalPending = items.filter(i=>i.status==='pending').reduce((s,i)=>s+i.price,0);
+  const totalPaid = history.reduce((s,i)=>s+i.price,0);
+  doc.setFontSize(10);
+  doc.text(`Total Pending: ฿${totalPending.toLocaleString('th-TH',{minimumFractionDigits:2})}`, 14, afterHistory);
+  doc.text(`Total Paid: ฿${totalPaid.toLocaleString('th-TH',{minimumFractionDigits:2})}`, 14, afterHistory+7);
+
+  doc.save('PayTrack_' + new Date().toISOString().slice(0,10) + '.pdf');
+  showToast('ส่งออก PDF เรียบร้อยแล้ว!', 'success');
+}
+
+function formatDateShort(d) {
+  if (!d) return '-';
+  return new Date(d).toLocaleDateString('en-GB');
+}
+
+function getDueStatusText(dueStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const due = new Date(dueStr);
+  const diff = Math.ceil((due - today) / 86400000);
+  if (diff < 0) return `Overdue (${Math.abs(diff)}d)`;
+  if (diff <= 7) return `Due soon (${diff}d)`;
+  return 'On track';
+}
+
+// ─── TOAST ───
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIcon').textContent = type === 'success' ? '✅' : '⚠️';
+  t.className = `toast show ${type}`;
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(o => {
+  o.addEventListener('click', e => { if (e.target === o) { o.classList.remove('open'); } });
+});
+</script>
+</body>
+</html>
